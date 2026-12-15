@@ -223,6 +223,41 @@ class Enemy(pg.sprite.Sprite):
         self.rect.move_ip(self.vx, self.vy)
 
 
+class Shield(pg.sprite.Sprite):
+    """
+    防御壁に関するクラス
+    """
+    def __init__(self, bird: Bird, life: int):
+        super().__init__()
+
+        # 青色の防御壁を生成する
+        height = bird.rect.height * 2
+        img = pg.Surface((20, height), pg.SRCALPHA)
+        pg.draw.rect(img, (0, 0, 255), (0, 0, 20, height))
+
+        # こうかとんの向きと角度を取得する
+        vx, vy = bird.dire
+        angle = math.degrees(math.atan2(-vy, vx))
+
+        # 防御壁を回転させる
+        self.image = pg.transform.rotozoom(img, angle, 1.0)
+        self.rect = self.image.get_rect()
+
+        # こうかとんの前方に防御壁を配置する
+        self.rect.centerx = bird.rect.centerx + bird.rect.width * vx
+        self.rect.centery = bird.rect.centery + bird.rect.height * vy
+
+        # 防御壁の発動時間
+        self.life = life
+
+    def update(self):
+        # 発動時間を減らす
+        self.life -= 1
+
+        # 発動時間が終了したら防御壁を削除する
+        if self.life < 0:
+            self.kill()
+
 class Score:
     """
     打ち落とした爆弾，敵機の数をスコアとして表示するクラス
@@ -253,6 +288,7 @@ def main():
     beams = pg.sprite.Group()
     exps = pg.sprite.Group()
     emys = pg.sprite.Group()
+    shields = pg.sprite.Group()  # 防御壁を管理するグループ
 
     tmr = 0
     clock = pg.time.Clock()
@@ -263,6 +299,13 @@ def main():
                 return 0
             if event.type == pg.KEYDOWN and event.key == pg.K_SPACE:
                 beams.add(Beam(bird))
+
+           # Sキーで防御壁を発動する
+            if event.type == pg.KEYDOWN and event.key == pg.K_s:
+                # スコアが50より大きく、防御壁が存在しない場合
+                if score.value > 50 and len(shields) == 0:
+                    shields.add(Shield(bird, 400))
+                    score.value -= 50  # スコアを50消費する
         screen.blit(bg_img, [0, 0])
 
         if tmr%200 == 0:  # 200フレームに1回，敵機を出現させる
@@ -282,6 +325,10 @@ def main():
             exps.add(Explosion(bomb, 50))  # 爆発エフェクト
             score.value += 1  # 1点アップ
 
+        # 防御壁と爆弾の衝突判定
+        for bomb in pg.sprite.groupcollide(bombs, shields, True, False).keys():
+            exps.add(Explosion(bomb, 50))  # 爆弾を爆発させる
+        
         for bomb in pg.sprite.spritecollide(bird, bombs, True):  # こうかとんと衝突した爆弾リスト
             bird.change_img(8, screen)  # こうかとん悲しみエフェクト
             score.update(screen)
@@ -298,6 +345,8 @@ def main():
         bombs.draw(screen)
         exps.update()
         exps.draw(screen)
+        shields.update()      # 防御壁の発動時間を更新する
+        shields.draw(screen)  # 防御壁を画面に描画する
         score.update(screen)
         pg.display.update()
         tmr += 1
