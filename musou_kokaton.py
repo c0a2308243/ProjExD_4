@@ -126,6 +126,7 @@ class Bomb(pg.sprite.Sprite):
         self.rect.centerx = emy.rect.centerx
         self.rect.centery = emy.rect.centery+emy.rect.height//2
         self.speed = 6
+        self.state = "active"  # 電磁パルスによる爆弾の状態
 
     def update(self):
         """
@@ -322,6 +323,43 @@ class Score:
         screen.blit(self.image, self.rect)
 
 
+class EMP(pg.sprite.Sprite):
+    """
+    追加機能3:電磁パルス(EMP)に関するクラス
+    発動時に存在する敵機と爆弾を無効化し，画面全体に半透明の黄色矩形を表示する
+    """
+    def __init__(self, emys: pg.sprite.Group, bombs: pg.sprite.Group, screen: pg.Surface):
+        super().__init__()
+        self.life = 3  # 50fps想定で0.05秒（約2.5フレーム）表示するため3フレーム
+        self.image = pg.Surface((WIDTH, HEIGHT))
+        pg.draw.rect(self.image, (255, 255, 0), (0, 0, WIDTH, HEIGHT))
+        self.image.set_alpha(128)
+        self.rect = self.image.get_rect()
+        screen.blit(self.image, self.rect)
+
+        # 敵機の無効化：爆弾投下停止（intervalをinfに）
+        for emy in emys:
+            if emy.interval == math.inf:
+                continue
+            emy.interval = math.inf
+            try:
+                emy.image = pg.transform.laplacian(emy.image)
+            except pg.error:
+                pass
+
+        # 爆弾の無効化：速度を半減＆状態をinactiveに変更
+        for bomb in bombs:
+            if bomb.state == "inactive":
+                continue
+            bomb.speed *= 0.5
+            bomb.state = "inactive"
+
+    def update(self):
+        self.life -= 1
+        if self.life < 0:
+            self.kill()
+
+
 def main():
     pg.display.set_caption("真！こうかとん無双")
     screen = pg.display.set_mode((WIDTH, HEIGHT))
@@ -335,6 +373,7 @@ def main():
     exps = pg.sprite.Group()
     emys = pg.sprite.Group()
     shields = pg.sprite.Group()  # 防御壁を管理するグループ
+    emps = pg.sprite.Group()  # 電磁パルスを管理するグループ
 
     tmr = 0
     clock = pg.time.Clock()
@@ -358,13 +397,18 @@ def main():
                 if score.value > 50 and len(shields) == 0:
                     shields.add(Shield(bird, 400))
                     score.value -= 50  # スコアを50消費する
+
+            # Eキーで電磁パルスを発動する
+            if event.type == pg.KEYDOWN and event.key == pg.K_e and score.value > 20:
+                emps.add(EMP(emys, bombs, screen))
+                score.value -= 20
         screen.blit(bg_img, [0, 0])
 
         if tmr%200 == 0:  # 200フレームに1回，敵機を出現させる
             emys.add(Enemy())
 
         for emy in emys:
-            if emy.state == "stop" and tmr%emy.interval == 0:
+            if emy.state == "stop" and emy.interval != math.inf and tmr%emy.interval == 0:
                 # 敵機が停止状態に入ったら，intervalに応じて爆弾投下
                 bombs.add(Bomb(emy, bird))
 
@@ -382,6 +426,9 @@ def main():
             exps.add(Explosion(bomb, 50))  # 爆弾を爆発させる
 
         for bomb in pg.sprite.spritecollide(bird, bombs, True):  # こうかとんと衝突した爆弾リスト
+            # 無効化された爆弾は当たっても残機が減らない
+            if bomb.state == "inactive":
+                continue
             life.num -= 1  # 残機を1減らす
             bird.change_img(8, screen)  # こうかとん悲しみエフェクト
             score.update(screen)
@@ -402,6 +449,8 @@ def main():
         exps.draw(screen)
         shields.update()      # 防御壁の発動時間を更新する
         shields.draw(screen)  # 防御壁を画面に描画する
+        emps.update()
+        emps.draw(screen)
         score.update(screen)
         life.update(screen)
         pg.display.update()
