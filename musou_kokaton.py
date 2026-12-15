@@ -360,6 +360,21 @@ class EMP(pg.sprite.Sprite):
             self.kill()
 
 
+class Gravity(pg.sprite.Sprite):
+    def __init__(self, life):
+        super().__init__()
+        self.life=life
+        self.image=pg.Surface((WIDTH,HEIGHT))
+        pg.draw.rect(self.image,(0,0,0),(0,0,WIDTH,HEIGHT))
+        self.image.set_alpha(170)
+        self.rect = self.image.get_rect()
+
+    def update(self):
+        self.life-=1
+        if self.life<0:
+            self.kill()
+
+
 def main():
     pg.display.set_caption("真！こうかとん無双")
     screen = pg.display.set_mode((WIDTH, HEIGHT))
@@ -374,6 +389,7 @@ def main():
     emys = pg.sprite.Group()
     shields = pg.sprite.Group()  # 防御壁を管理するグループ
     emps = pg.sprite.Group()  # 電磁パルスを管理するグループ
+    gravity = pg.sprite.Group()
 
     tmr = 0
     clock = pg.time.Clock()
@@ -402,6 +418,9 @@ def main():
             if event.type == pg.KEYDOWN and event.key == pg.K_e and score.value > 20:
                 emps.add(EMP(emys, bombs, screen))
                 score.value -= 20
+            if score.value > 200 and event.type == pg.KEYDOWN and event.key == pg.K_RETURN:
+                score.value-=200
+                gravity.add(Gravity(400))
         screen.blit(bg_img, [0, 0])
 
         if tmr%200 == 0:  # 200フレームに1回，敵機を出現させる
@@ -425,6 +444,13 @@ def main():
         for bomb in pg.sprite.groupcollide(bombs, shields, True, False).keys():
             exps.add(Explosion(bomb, 50))  # 爆弾を爆発させる
 
+        # 重力場と敵機・爆弾の衝突判定
+        for g in pg.sprite.groupcollide(emys, gravity, True, False).keys():  # 重力にやられた敵機
+            exps.add(Explosion(g, 100))  # 爆発エフェクト
+
+        for g2 in pg.sprite.groupcollide(bombs, gravity, True, False).keys():  # 重力にやられた爆弾
+            exps.add(Explosion(g2, 50))  # 爆発エフェクト
+
         for bomb in pg.sprite.spritecollide(bird, bombs, True):  # こうかとんと衝突した爆弾リスト
             # 無効化された爆弾は当たっても残機が減らない
             if bomb.state == "inactive":
@@ -438,6 +464,8 @@ def main():
                 time.sleep(2)
                 return
 
+        gravity.update()
+        gravity.draw(screen)
         bird.update(key_lst, screen)
         beams.update()
         beams.draw(screen)
