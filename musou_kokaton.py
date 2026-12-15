@@ -122,7 +122,7 @@ class Bomb(pg.sprite.Sprite):
         self.image.set_colorkey((0, 0, 0))
         self.rect = self.image.get_rect()
         # 爆弾を投下するemyから見た攻撃対象のbirdの方向を計算
-        self.vx, self.vy = calc_orientation(emy.rect, bird.rect)  
+        self.vx, self.vy = calc_orientation(emy.rect, bird.rect)
         self.rect.centerx = emy.rect.centerx
         self.rect.centery = emy.rect.centery+emy.rect.height//2
         self.speed = 6
@@ -141,14 +141,15 @@ class Beam(pg.sprite.Sprite):
     """
     ビームに関するクラス
     """
-    def __init__(self, bird: Bird):
+    def __init__(self, bird: Bird, angle0: int = 0):
         """
         ビーム画像Surfaceを生成する
         引数 bird：ビームを放つこうかとん
         """
         super().__init__()
         self.vx, self.vy = bird.dire
-        angle = math.degrees(math.atan2(-self.vy, self.vx))
+        # こうかとんの向きに追加の回転角度を加える
+        angle = math.degrees(math.atan2(-self.vy, self.vx)) + angle0
         self.image = pg.transform.rotozoom(pg.image.load(f"fig/beam.png"), angle, 1.0)
         self.vx = math.cos(math.radians(angle))
         self.vy = -math.sin(math.radians(angle))
@@ -165,6 +166,29 @@ class Beam(pg.sprite.Sprite):
         self.rect.move_ip(self.speed*self.vx, self.speed*self.vy)
         if check_bound(self.rect) != (True, True):
             self.kill()
+
+
+class NeoBeam:
+    """
+    複数方向にビームを発射するクラス
+    """
+    def __init__(self, bird: Bird, num: int):
+        self.bird = bird  # こうかとん
+        self.num = num    # ビームの本数
+
+    def gen_beams(self):
+        # ビームを格納するリスト
+        beams = []
+
+        # ビームの角度間隔を計算する
+        step = 100 // (self.num - 1)
+
+        # -50度から+50度までビームを生成する
+        for angle in range(-50, 51, step):
+            beams.append(Beam(self.bird, angle))
+
+        # 生成したビームのリストを返す
+        return beams
 
 
 class Explosion(pg.sprite.Sprite):
@@ -200,7 +224,7 @@ class Enemy(pg.sprite.Sprite):
     敵機に関するクラス
     """
     imgs = [pg.image.load(f"fig/alien{i}.png") for i in range(1, 4)]
-    
+
     def __init__(self):
         super().__init__()
         self.image = pg.transform.rotozoom(random.choice(__class__.imgs), 0, 0.8)
@@ -298,9 +322,15 @@ def main():
             if event.type == pg.QUIT:
                 return 0
             if event.type == pg.KEYDOWN and event.key == pg.K_SPACE:
-                beams.add(Beam(bird))
+                # 左Shiftキーが押されている場合
+                if key_lst[pg.K_LSHIFT]:
+                    # 5方向にビームを発射する
+                    beams.add(NeoBeam(bird, 5).gen_beams())
+                else:
+                    # 通常のビームを発射する
+                    beams.add(Beam(bird))
 
-           # Sキーで防御壁を発動する
+            # Sキーで防御壁を発動する
             if event.type == pg.KEYDOWN and event.key == pg.K_s:
                 # スコアが50より大きく、防御壁が存在しない場合
                 if score.value > 50 and len(shields) == 0:
@@ -328,7 +358,7 @@ def main():
         # 防御壁と爆弾の衝突判定
         for bomb in pg.sprite.groupcollide(bombs, shields, True, False).keys():
             exps.add(Explosion(bomb, 50))  # 爆弾を爆発させる
-        
+
         for bomb in pg.sprite.spritecollide(bird, bombs, True):  # こうかとんと衝突した爆弾リスト
             bird.change_img(8, screen)  # こうかとん悲しみエフェクト
             score.update(screen)
