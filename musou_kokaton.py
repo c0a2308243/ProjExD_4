@@ -283,6 +283,27 @@ class Shield(pg.sprite.Sprite):
         if self.life < 0:
             self.kill()
 
+
+class Life(pg.sprite.Sprite):
+    """
+    残機に関するクラス
+    """
+    def __init__(self):
+        super().__init__()
+        self.num = 3
+        self.image = pg.Surface((40, 40), pg.SRCALPHA)
+        points = [(16*math.sin(t/100)**3 + 20,
+               -(13*math.cos(t/100)-5*math.cos(2*t/100)-2*math.cos(3*t/100)-math.cos(4*t/100)) + 20)
+              for t in range(0, 628)]
+        pg.draw.polygon(self.image, (255, 0, 0), points)
+        self.rect = self.image.get_rect(center=(WIDTH-50, HEIGHT-50))
+
+
+    def update(self, screen: pg.Surface):
+        for i in range(self.num):
+            screen.blit(self.image, (self.rect.x - i*45, self.rect.y))
+
+            
 class Score:
     """
     打ち落とした爆弾，敵機の数をスコアとして表示するクラス
@@ -343,6 +364,7 @@ def main():
     pg.display.set_caption("真！こうかとん無双")
     screen = pg.display.set_mode((WIDTH, HEIGHT))
     bg_img = pg.image.load(f"fig/pg_bg.jpg")
+    life = Life()
     score = Score()
 
     bird = Bird(3, (900, 400))
@@ -404,14 +426,17 @@ def main():
             exps.add(Explosion(bomb, 50))  # 爆弾を爆発させる
 
         for bomb in pg.sprite.spritecollide(bird, bombs, True):  # こうかとんと衝突した爆弾リスト
-            # 無効化された爆弾は当たってもゲームオーバーにならない
+            # 無効化された爆弾は当たっても残機が減らない
             if bomb.state == "inactive":
                 continue
+            life.num -= 1  # 残機を1減らす
             bird.change_img(8, screen)  # こうかとん悲しみエフェクト
             score.update(screen)
+            life.update(screen)
             pg.display.update()
-            time.sleep(2)
-            return
+            if life.num <= 0:
+                time.sleep(2)
+                return
 
         bird.update(key_lst, screen)
         beams.update()
@@ -427,6 +452,7 @@ def main():
         emps.update()
         emps.draw(screen)
         score.update(screen)
+        life.update(screen)
         pg.display.update()
         tmr += 1
         clock.tick(50)
